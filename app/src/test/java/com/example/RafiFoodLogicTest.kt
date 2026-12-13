@@ -57,4 +57,20 @@ class RafiFoodLogicTest {
     assertEquals("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;", Formatters.escapeHtml("<script>alert('x')</script>"))
     assertEquals(0.0, Formatters.safeDouble("not-a-number"), 0.001)
   }
+
+  @Test
+  fun testNotificationRoleMatchingAndAppConfig() {
+    val seUser = UserAccount(id = "u1", role = UserRole.SE)
+    val asmUser = UserAccount(id = "u2", role = UserRole.ASM)
+    val allNotif = com.example.model.PushNotificationItem(id = "n1", title = "All", targetRole = "ALL")
+    val seNotif = com.example.model.PushNotificationItem(id = "n2", title = "SE Only", targetRole = "SE")
+    org.junit.Assert.assertTrue(allNotif.matchesUser(seUser))
+    org.junit.Assert.assertTrue(allNotif.matchesUser(asmUser))
+    org.junit.Assert.assertTrue(seNotif.matchesUser(seUser))
+    org.junit.Assert.assertFalse(seNotif.matchesUser(asmUser))
+
+    val cfg = com.example.model.AppControlConfig()
+    org.junit.Assert.assertFalse(cfg.maintenanceMode)
+    org.junit.Assert.assertTrue(cfg.allowOrderEntry)
+  }
 }

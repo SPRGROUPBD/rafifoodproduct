@@ -181,6 +181,29 @@ data class QuarterlyIncentiveSettings(
   val rsm: Double = 0.0,
 )
 
+data class PushNotificationItem(
+  val id: String = "",
+  val title: String = "",
+  val message: String = "",
+  val targetRole: String = "ALL",
+  val priority: String = "Normal",
+  val senderName: String = "Admin",
+  val createdAt: String = "",
+) {
+  fun matchesUser(user: UserAccount): Boolean {
+    val cleanTarget = targetRole.trim().uppercase()
+    return cleanTarget.isEmpty() || cleanTarget == "ALL" || cleanTarget == user.role.code
+  }
+}
+
+data class AppControlConfig(
+  val maintenanceMode: Boolean = false,
+  val maintenanceMessage: String = "System is currently under scheduled maintenance. Please check back shortly.",
+  val allowOrderEntry: Boolean = true,
+  val announcementText: String = "",
+  val forceRefreshAt: String = "",
+)
+
 data class AppDatabaseSnapshot(
   val products: List<Product> = emptyList(),
   val stockHistory: List<StockHistoryEntry> = emptyList(),
@@ -192,6 +215,8 @@ data class AppDatabaseSnapshot(
   val discountSlabs: List<DiscountSlab> = emptyList(),
   val commission: CommissionSettings = CommissionSettings(),
   val quarterlyIncentive: QuarterlyIncentiveSettings = QuarterlyIncentiveSettings(),
+  val notifications: List<PushNotificationItem> = emptyList(),
+  val appConfig: AppControlConfig = AppControlConfig(),
   val isLoading: Boolean = true,
   val isConnected: Boolean = false,
   val lastError: String? = null,

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AppDatabaseSnapshot
 import com.example.ui.components.Win98BrandLogo
 import com.example.ui.components.Win98Button
-import com.example.ui.components.Win98Modal
 import com.example.ui.components.Win98TextField
 import com.example.ui.components.Win98Window
 import com.example.ui.components.win98Inset
@@ -61,15 +61,12 @@ import com.example.ui.theme.Win98YellowNote
 @Composable
 fun LoginScreen(
   snapshot: AppDatabaseSnapshot,
-  rtdbUrl: String,
   loginError: String?,
   onLogin: (String, String) -> Unit,
-  onUpdateRtdbUrl: (String) -> Unit,
-  onRefresh: () -> Unit,
 ) {
+  val context = LocalContext.current
   var username by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
-  var showConfigModal by remember { mutableStateOf(false) }
 
   Box(
     modifier =
@@ -84,7 +81,7 @@ fun LoginScreen(
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Win98Window(
-        title = "RAFI FOOD - System Login (Win98)",
+        title = "RAFI FOOD - Login",
         icon = Icons.Default.Key,
         modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
       ) {
@@ -149,7 +146,7 @@ fun LoginScreen(
             value = username,
             onValueChange = { username = it },
             label = "Username / User Code",
-            placeholder = "Enter username (e.g. admin)",
+            placeholder = "Enter username",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag("login_username_input"),
           )
@@ -186,7 +183,7 @@ fun LoginScreen(
           Spacer(Modifier.height(14.dp))
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Win98Button(
               text = "Login",
@@ -195,57 +192,15 @@ fun LoginScreen(
               modifier = Modifier.weight(1f).testTag("login_submit_button"),
             )
             Win98Button(
-              text = "Sync",
-              onClick = onRefresh,
-              icon = Icons.Default.Refresh,
-              modifier = Modifier.testTag("login_refresh_button"),
-            )
-            Win98Button(
-              text = "DB",
-              onClick = { showConfigModal = true },
-              icon = Icons.Default.Settings,
-              modifier = Modifier.testTag("login_db_config_button"),
+              text = "Exit",
+              onClick = { (context as? Activity)?.finishAffinity() },
+              icon = Icons.Default.ExitToApp,
+              tint = Win98Danger,
+              modifier = Modifier.weight(1f).testTag("login_exit_button"),
             )
           }
         }
       }
-    }
-  }
-
-  if (showConfigModal) {
-    var urlDraft by remember(rtdbUrl) { mutableStateOf(rtdbUrl) }
-    Win98Modal(
-      title = "Firebase Realtime Database Config",
-      onDismiss = { showConfigModal = false },
-      icon = Icons.Default.Settings,
-      footer = {
-        Win98Button(
-          text = "Cancel",
-          onClick = { showConfigModal = false },
-          compact = true,
-        )
-        Spacer(Modifier.width(8.dp))
-        Win98Button(
-          text = "Save & Connect",
-          onClick = {
-            onUpdateRtdbUrl(urlDraft)
-            showConfigModal = false
-          },
-          compact = true,
-        )
-      },
-    ) {
-      Text(
-        text = "Enter the Firebase Realtime Database URL:",
-        style = MaterialTheme.typography.bodySmall,
-      )
-      Spacer(Modifier.height(6.dp))
-      Win98TextField(
-        value = urlDraft,
-        onValueChange = { urlDraft = it },
-        label = "Database URL",
-        placeholder = "https://your-project-default-rtdb.firebaseio.com",
-      )
     }
   }
 }

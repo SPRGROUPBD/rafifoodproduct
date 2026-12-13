@@ -4,15 +4,18 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FirebaseRtdbRepository
+import com.example.model.AppControlConfig
 import com.example.model.AppDatabaseSnapshot
 import com.example.model.CommissionSettings
 import com.example.model.Customer
 import com.example.model.DiscountSlab
 import com.example.model.Order
 import com.example.model.Product
+import com.example.model.PushNotificationItem
 import com.example.model.QuarterlyIncentiveSettings
 import com.example.model.UserAccount
 import com.example.model.UserRole
+import com.example.util.Formatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,7 @@ import kotlinx.coroutines.launch
 
 enum class NavSection(val title: String, val group: String) {
   DASHBOARD("Dashboard", "Main"),
+  NOTIFICATIONS("Notifications & Control", "Main"),
   ORDER_ENTRY("Order Entry", "Sales & Orders"),
   ORDER_HISTORY("Order History", "Sales & Orders"),
   DELIVERY_SUMMARY("Delivery Summary", "Sales & Orders"),
@@ -43,6 +47,8 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
 
   val snapshot: StateFlow<AppDatabaseSnapshot> = repository.snapshot
   val rtdbUrl: StateFlow<String> = repository.baseUrl
+  val seenNotificationIds: StateFlow<Set<String>> = repository.seenNotificationIds
+  val prefsLoaded: StateFlow<Boolean> = repository.prefsLoaded
 
   private val _currentUser = MutableStateFlow<UserAccount?>(null)
   val currentUser: StateFlow<UserAccount?> = _currentUser.asStateFlow()
@@ -55,6 +61,9 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
 
   private val _statusBanner = MutableStateFlow<Pair<String, Boolean>?>(null)
   val statusBanner: StateFlow<Pair<String, Boolean>?> = _statusBanner.asStateFlow()
+
+  private val _activePushAlert = MutableStateFlow<PushNotificationItem?>(null)
+  val activePushAlert: StateFlow<PushNotificationItem?> = _activePushAlert.asStateFlow()
 
   private val _isBusy = MutableStateFlow(false)
   val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
@@ -172,6 +181,7 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
       UserRole.OPERATOR ->
         listOf(
           NavSection.DASHBOARD,
+          NavSection.NOTIFICATIONS,
           NavSection.ORDER_ENTRY,
           NavSection.ORDER_HISTORY,
           NavSection.DELIVERY_SUMMARY,
@@ -185,6 +195,7 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
       UserRole.AC ->
         listOf(
           NavSection.DASHBOARD,
+          NavSection.NOTIFICATIONS,
           NavSection.ORDER_HISTORY,
           NavSection.DELIVERY_SUMMARY,
           NavSection.STOCK_REPORT,
@@ -198,6 +209,7 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
       UserRole.RSM, UserRole.ASM ->
         listOf(
           NavSection.DASHBOARD,
+          NavSection.NOTIFICATIONS,
           NavSection.ORDER_ENTRY,
           NavSection.ORDER_HISTORY,
           NavSection.DELIVERY_SUMMARY,
@@ -211,6 +223,7 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
       UserRole.SE ->
         listOf(
           NavSection.DASHBOARD,
+          NavSection.NOTIFICATIONS,
           NavSection.ORDER_ENTRY,
           NavSection.CUSTOMERS,
           NavSection.ORDER_HISTORY,
@@ -220,12 +233,13 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
       UserRole.DA ->
         listOf(
           NavSection.DASHBOARD,
+          NavSection.NOTIFICATIONS,
           NavSection.ORDER_HISTORY,
           NavSection.DELIVERY_SUMMARY,
           NavSection.STOCK_REPORT,
         )
       UserRole.DEALER, UserRole.RETAILER, UserRole.HOCKER ->
-        listOf(NavSection.DASHBOARD, NavSection.ORDER_HISTORY)
+        listOf(NavSection.DASHBOARD, NavSection.NOTIFICATIONS, NavSection.ORDER_HISTORY)
     }
   }
 
@@ -467,4 +481,59 @@ class RafiFoodViewModel(application: Application) : AndroidViewModel(application
     runRepoAction("Order ${order.invoiceNo} delivered with return adjustments.") {
       repository.deliverWithReturnAdjustment(order, returnsByIndex)
     }
+
+  fun visibleNotificationsForCurrentUser(): List<PushNotificationItem> {
+    val user = _currentUser.value ?: return emptyList()
+    val all = snapshot.value.notifications
+    return if (user.role == UserRole.ADMIN) all else all.filter { it.matchesUser(user) }
+  }
+
+  fun showPushAlert(item: PushNotificationItem) {
+    _activePushAlert.value = item
+  }
+
+  fun dismissPushAlert() {
+    _activePushAlert.value = null
+  }
+
+  fun markNotificationsSeen(ids: Collection<String>) {
+    viewModelScope.launch { repository.markNotificationsSeen(ids) }
+  }
+
+  fun sendPushNotification(
+    title: String,
+    message: String,
+    targetRole: String,
+    priority: String,
+  ) {
+    val sender = _currentUser.value?.name?.ifBlank { _currentUser.value?.username } ?: "Admin"
+    val item =
+      PushNotificationItem(
+        title = title.trim(),
+        message = message.trim(),
+        targetRole = targetRole.trim().ifBlank { "ALL" }.uppercase(),
+        priority = priority.trim().ifBlank { "Normal" },
+        senderName = sender,
+        createdAt = Formatters.nowTimestamp(),
+      )
+    runRepoAction("Push notification sent to $targetRole users.") {
+      repository.sendPushNotification(item)
+    }
+  }
+
+  fun deleteNotification(notificationId: String) =
+    runRepoAction("Notification removed.") { repository.deleteNotification(notificationId) }
+
+  fun saveAppControlConfig(config: AppControlConfig) =
+    runRepoAction("App control settings saved & pushed to all users.") {
+      repository.saveAppControlConfig(config)
+    }
+
+  fun triggerRemoteForceSync() {
+    val current = snapshot.value.appConfig
+    val updated = current.copy(forceRefreshAt = Formatters.nowTimestamp())
+    runRepoAction("Force sync broadcast sent to all devices.") {
+      repository.saveAppControlConfig(updated)
+    }
+  }
 }

@@ -70,6 +70,7 @@ fun OrderEntryScreen(
   visibleCustomers: List<Customer>,
   existingOrders: List<Order>,
   discountSlabs: List<DiscountSlab>,
+  allowOrderEntry: Boolean = true,
   onSaveOrder: (Order, Double, () -> Unit) -> Unit,
 ) {
   var customerType by remember { mutableStateOf("RETAILER") }
@@ -151,6 +152,23 @@ fun OrderEntryScreen(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Text("New Sales Order Entry", style = MaterialTheme.typography.titleMedium, color = Win98Navy)
+
+    if (!allowOrderEntry) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(com.example.ui.theme.Win98DangerBg)
+            .border(1.dp, Win98Danger)
+            .padding(8.dp),
+      ) {
+        Text(
+          text = "New Order Entry is currently paused by Admin.",
+          color = Win98Danger,
+          fontWeight = FontWeight.Bold,
+          fontSize = 12.sp,
+        )
+      }
+    }
 
     Win98GroupBox(title = "1. Select Customer & Date") {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,8 +369,9 @@ fun OrderEntryScreen(
 
       Spacer(Modifier.height(10.dp))
       Win98Button(
-        text = "Save Order",
+        text = if (allowOrderEntry) "Save Order" else "Order Entry Paused",
         icon = Icons.Default.Save,
+        enabled = allowOrderEntry,
         onClick = {
           val cust = selectedCustomer
           if (cust == null) {

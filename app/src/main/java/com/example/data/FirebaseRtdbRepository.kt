@@ -3,7 +3,9 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AppControlConfig
 import com.example.model.AppDatabaseSnapshot
 import com.example.model.CommissionSettings
 import com.example.model.Customer
@@ -12,6 +14,7 @@ import com.example.model.NamedSettingItem
 import com.example.model.Order
 import com.example.model.OrderItem
 import com.example.model.Product
+import com.example.model.PushNotificationItem
 import com.example.model.QuarterlyIncentiveSettings
 import com.example.model.StockHistoryEntry
 import com.example.model.UserAccount
@@ -45,6 +48,7 @@ class FirebaseRtdbRepository(private val context: Context) {
   companion object {
     const val DEFAULT_RTDB_URL = "https://e-commarcebd-default-rtdb.europe-west1.firebasedatabase.app"
     private val KEY_RTDB_URL = stringPreferencesKey("rtdb_url")
+    private val KEY_SEEN_NOTIF_IDS = stringSetPreferencesKey("seen_notification_ids")
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
   }
 
@@ -72,6 +76,12 @@ class FirebaseRtdbRepository(private val context: Context) {
   private val _snapshot = MutableStateFlow(AppDatabaseSnapshot())
   val snapshot: StateFlow<AppDatabaseSnapshot> = _snapshot.asStateFlow()
 
+  private val _seenNotificationIds = MutableStateFlow<Set<String>>(emptySet())
+  val seenNotificationIds: StateFlow<Set<String>> = _seenNotificationIds.asStateFlow()
+
+  private val _prefsLoaded = MutableStateFlow(false)
+  val prefsLoaded: StateFlow<Boolean> = _prefsLoaded.asStateFlow()
+
   private var sseJob: Job? = null
 
   init {
@@ -81,8 +91,17 @@ class FirebaseRtdbRepository(private val context: Context) {
       if (!savedUrl.isNullOrBlank()) {
         _baseUrl.value = savedUrl
       }
+      _seenNotificationIds.value = prefs[KEY_SEEN_NOTIF_IDS] ?: emptySet()
+      _prefsLoaded.value = true
       startRealtimeSync()
     }
+  }
+
+  suspend fun markNotificationsSeen(ids: Collection<String>) {
+    if (ids.isEmpty()) return
+    val updated = (_seenNotificationIds.value + ids).toList().takeLast(300).toSet()
+    _seenNotificationIds.value = updated
+    context.dataStore.edit { it[KEY_SEEN_NOTIF_IDS] = updated }
   }
 
   suspend fun updateRtdbUrl(newUrl: String) {
@@ -280,6 +299,8 @@ class FirebaseRtdbRepository(private val context: Context) {
     val discountSlabs = parseDiscountSlabs(settingsObj.opt("discount"))
     val commission = parseCommission(settingsObj.optJSONObject("commission"))
     val quarterlyIncentive = parseQuarterlyIncentive(settingsObj.optJSONObject("quarterlyIncentive"))
+    val notifications = parseNotifications(root.opt("notifications"))
+    val appConfig = parseAppConfig(root.optJSONObject("appConfig"))
 
     return AppDatabaseSnapshot(
       products = products,
@@ -292,6 +313,8 @@ class FirebaseRtdbRepository(private val context: Context) {
       discountSlabs = discountSlabs,
       commission = commission,
       quarterlyIncentive = quarterlyIncentive,
+      notifications = notifications,
+      appConfig = appConfig,
       isLoading = false,
       isConnected = connected,
       lastError = error,
@@ -532,6 +555,33 @@ class FirebaseRtdbRepository(private val context: Context) {
       se = Formatters.safeDouble(o.opt("SE")),
       asm = Formatters.safeDouble(o.opt("ASM")),
       rsm = Formatters.safeDouble(o.opt("RSM")),
+    )
+  }
+
+  private fun parseNotifications(node: Any?): List<PushNotificationItem> =
+    iterateEntries(node).mapNotNull { (id, v) ->
+      val o = v as? JSONObject ?: return@mapNotNull null
+      PushNotificationItem(
+        id = id,
+        title = o.optString("title", ""),
+        message = o.optString("message", ""),
+        targetRole = o.optString("targetRole", "ALL").ifBlank { "ALL" }.uppercase(),
+        priority = o.optString("priority", "Normal").ifBlank { "Normal" },
+        senderName = o.optString("senderName", "Admin").ifBlank { "Admin" },
+        createdAt = o.optString("createdAt", ""),
+      )
+    }.sortedByDescending { it.createdAt }
+
+  private fun parseAppConfig(o: JSONObject?): AppControlConfig {
+    if (o == null) return AppControlConfig()
+    return AppControlConfig(
+      maintenanceMode = o.optBoolean("maintenanceMode", false),
+      maintenanceMessage =
+        o.optString("maintenanceMessage", "System is currently under scheduled maintenance.")
+          .ifBlank { "System is currently under scheduled maintenance." },
+      allowOrderEntry = if (o.has("allowOrderEntry")) o.optBoolean("allowOrderEntry", true) else true,
+      announcementText = o.optString("announcementText", ""),
+      forceRefreshAt = o.optString("forceRefreshAt", ""),
     )
   }
 
@@ -992,5 +1042,33 @@ class FirebaseRtdbRepository(private val context: Context) {
       }
     }
     return Result.success(Unit)
+  }
+
+  suspend fun sendPushNotification(item: PushNotificationItem): Result<Unit> {
+    val json =
+      JSONObject().apply {
+        put("title", item.title)
+        put("message", item.message)
+        put("targetRole", item.targetRole.ifBlank { "ALL" }.uppercase())
+        put("priority", item.priority.ifBlank { "Normal" })
+        put("senderName", item.senderName.ifBlank { "Admin" })
+        put("createdAt", item.createdAt.ifBlank { Formatters.nowTimestamp() })
+      }
+    return postJson("notifications", json).map { }
+  }
+
+  suspend fun deleteNotification(notificationId: String): Result<Unit> =
+    deletePath("notifications/$notificationId")
+
+  suspend fun saveAppControlConfig(config: AppControlConfig): Result<Unit> {
+    val json =
+      JSONObject().apply {
+        put("maintenanceMode", config.maintenanceMode)
+        put("maintenanceMessage", config.maintenanceMessage)
+        put("allowOrderEntry", config.allowOrderEntry)
+        put("announcementText", config.announcementText)
+        put("forceRefreshAt", config.forceRefreshAt)
+      }
+    return putValue("appConfig", json.toString())
   }
 }

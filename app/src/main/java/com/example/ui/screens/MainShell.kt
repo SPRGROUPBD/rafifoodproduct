@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warehouse
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -74,12 +77,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppDatabaseSnapshot
+import com.example.model.PushNotificationItem
 import com.example.model.UserAccount
+import com.example.model.UserRole
 import com.example.ui.NavSection
 import com.example.ui.RafiFoodViewModel
 import com.example.ui.components.Base64OrUrlImage
 import com.example.ui.components.Win98BrandLogo
 import com.example.ui.components.Win98Button
+import com.example.ui.components.Win98Modal
+import com.example.ui.components.Win98StatusBadge
 import com.example.ui.components.Win98Window
 import com.example.ui.components.win98Inset
 import com.example.ui.components.win98Outset
@@ -88,12 +95,17 @@ import com.example.ui.theme.Win98Black
 import com.example.ui.theme.Win98Danger
 import com.example.ui.theme.Win98DangerBg
 import com.example.ui.theme.Win98DarkGray
+import com.example.ui.theme.Win98Info
+import com.example.ui.theme.Win98InfoBg
 import com.example.ui.theme.Win98Navy
 import com.example.ui.theme.Win98Silver
 import com.example.ui.theme.Win98Success
 import com.example.ui.theme.Win98SuccessBg
 import com.example.ui.theme.Win98Teal
+import com.example.ui.theme.Win98Warning
+import com.example.ui.theme.Win98WarningBg
 import com.example.ui.theme.Win98White
+import com.example.ui.theme.Win98YellowNote
 import kotlinx.coroutines.launch
 
 @Composable
@@ -103,9 +115,17 @@ fun MainShell(
   snapshot: AppDatabaseSnapshot,
   currentSection: NavSection,
   statusBanner: Pair<String, Boolean>?,
+  activePushAlert: PushNotificationItem?,
+  seenNotificationIds: Set<String>,
   isBusy: Boolean,
 ) {
   val allowedSections = remember(currentUser) { viewModel.allowedSectionsForCurrentUser() }
+  val visibleNotifications =
+    remember(snapshot.notifications, currentUser) { viewModel.visibleNotificationsForCurrentUser() }
+  val unreadNotifCount =
+    remember(visibleNotifications, seenNotificationIds) {
+      visibleNotifications.count { it.id.isNotBlank() && it.id !in seenNotificationIds }
+    }
   val visibleCustomers =
     remember(snapshot.customers, snapshot.users, currentUser) { viewModel.visibleCustomers() }
   val visibleOrders =
@@ -232,6 +252,17 @@ fun MainShell(
           modifier = Modifier.weight(1f),
         )
         Win98Button(
+          text = if (unreadNotifCount > 0) "$unreadNotifCount" else "",
+          icon =
+            if (unreadNotifCount > 0) Icons.Default.NotificationsActive
+            else Icons.Default.Notifications,
+          tint = if (unreadNotifCount > 0) Win98Danger else Win98Navy,
+          onClick = { viewModel.navigateTo(NavSection.NOTIFICATIONS) },
+          compact = true,
+          modifier = Modifier.testTag("top_notifications_btn"),
+        )
+        Spacer(Modifier.width(6.dp))
+        Win98Button(
           text = "",
           icon = Icons.Default.Refresh,
           onClick = { viewModel.refreshDatabase() },
@@ -326,8 +357,81 @@ fun MainShell(
         }
       }
 
+      if (snapshot.appConfig.announcementText.isNotBlank()) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .background(Win98YellowNote)
+              .border(1.dp, Win98Warning)
+              .padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            imageVector = Icons.Default.NotificationsActive,
+            contentDescription = "Announcement",
+            tint = Win98Warning,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(Modifier.width(6.dp))
+          Text(
+            text = snapshot.appConfig.announcementText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Win98Black,
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+
       // Main MDI Win98 Window Content
+      val isMaintenanceLocked =
+        snapshot.appConfig.maintenanceMode && currentUser.role != UserRole.ADMIN
       Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
+        if (isMaintenanceLocked) {
+          Win98Window(
+            title = "System Maintenance",
+            icon = Icons.Default.Warning,
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().win98Inset(Win98White).padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = "Maintenance",
+                tint = Win98Danger,
+                modifier = Modifier.size(48.dp),
+              )
+              Text(
+                text = "Maintenance Mode Active",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = Win98Danger,
+              )
+              Text(
+                text = snapshot.appConfig.maintenanceMessage,
+                fontSize = 13.sp,
+                color = Win98Black,
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Win98Button(
+                  text = "Check Again",
+                  icon = Icons.Default.Refresh,
+                  onClick = { viewModel.refreshDatabase() },
+                )
+                Win98Button(
+                  text = "Logout",
+                  icon = Icons.AutoMirrored.Filled.Logout,
+                  tint = Win98Danger,
+                  onClick = { viewModel.logout() },
+                )
+              }
+            }
+          }
+        } else {
         Win98Window(
           title = currentSection.title,
           icon = sectionIcon(currentSection),
@@ -343,6 +447,20 @@ fun MainShell(
                 visibleOrders = visibleOrders,
                 allowedSections = allowedSections,
                 onNavigate = { viewModel.navigateTo(it) },
+              )
+            NavSection.NOTIFICATIONS ->
+              NotificationsAndControlScreen(
+                currentUser = currentUser,
+                notifications = visibleNotifications,
+                seenNotificationIds = seenNotificationIds,
+                appConfig = snapshot.appConfig,
+                onSendNotification = { t, m, target, prio ->
+                  viewModel.sendPushNotification(t, m, target, prio)
+                },
+                onDeleteNotification = { viewModel.deleteNotification(it) },
+                onMarkAllRead = { viewModel.markNotificationsSeen(it) },
+                onSaveAppConfig = { viewModel.saveAppControlConfig(it) },
+                onTriggerForceSync = { viewModel.triggerRemoteForceSync() },
               )
             NavSection.PRODUCTS ->
               ProductManagementScreen(
@@ -406,6 +524,8 @@ fun MainShell(
                 visibleCustomers = visibleCustomers,
                 existingOrders = snapshot.orders,
                 discountSlabs = snapshot.discountSlabs,
+                allowOrderEntry =
+                  snapshot.appConfig.allowOrderEntry || currentUser.role == UserRole.ADMIN,
                 onSaveOrder = { order, currDue, done ->
                   viewModel.createOrder(order, currDue, done)
                 },
@@ -460,6 +580,7 @@ fun MainShell(
                 isSeUnderAsm = { se, asmId -> viewModel.isSeUnderAsm(se, asmId) },
               )
           }
+        }
         }
       }
 
@@ -532,11 +653,62 @@ fun MainShell(
       onChangePassword = { oldP, newP -> viewModel.changeCurrentPassword(oldP, newP) },
     )
   }
+
+  activePushAlert?.let { alert ->
+    val isUrgent = alert.priority.equals("Urgent", ignoreCase = true)
+    Win98Modal(
+      title = if (isUrgent) "URGENT Notification" else "New Broadcast Notification",
+      onDismiss = { viewModel.dismissPushAlert() },
+      icon = Icons.Default.NotificationsActive,
+      footer = {
+        Win98Button(
+          text = "Open Inbox",
+          onClick = {
+            viewModel.dismissPushAlert()
+            viewModel.navigateTo(NavSection.NOTIFICATIONS)
+          },
+          compact = true,
+        )
+        Spacer(Modifier.width(8.dp))
+        Win98Button(
+          text = "OK",
+          onClick = { viewModel.dismissPushAlert() },
+          compact = true,
+        )
+      },
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Win98StatusBadge(
+            text = if (alert.targetRole == "ALL") "ALL USERS" else alert.targetRole,
+            textColor = Win98Info,
+            bgColor = Win98InfoBg,
+          )
+          if (isUrgent) {
+            Win98StatusBadge("URGENT", Win98Danger, Win98DangerBg)
+          }
+        }
+        Text(
+          text = alert.title.ifBlank { "RAFI FOOD Alert" },
+          fontWeight = FontWeight.Bold,
+          fontSize = 14.sp,
+          color = if (isUrgent) Win98Danger else Win98Navy,
+        )
+        Text(text = alert.message, fontSize = 12.sp, color = Win98Black)
+        Text(
+          text = "From: ${alert.senderName} • ${alert.createdAt}",
+          fontSize = 10.sp,
+          color = Win98DarkGray,
+        )
+      }
+    }
+  }
 }
 
 private fun sectionIcon(section: NavSection): ImageVector =
   when (section) {
     NavSection.DASHBOARD -> Icons.Default.Dashboard
+    NavSection.NOTIFICATIONS -> Icons.Default.NotificationsActive
     NavSection.ORDER_ENTRY -> Icons.Default.ShoppingCart
     NavSection.ORDER_HISTORY -> Icons.Default.ReceiptLong
     NavSection.DELIVERY_SUMMARY -> Icons.Default.LocalShipping
