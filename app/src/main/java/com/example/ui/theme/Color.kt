@@ -1,0 +1,25 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val Win98Teal = Color(0xFF008080)
+val Win98Silver = Color(0xFFC0C0C0)
+val Win98Light = Color(0xFFDFDFDF)
+val Win98White = Color(0xFFFFFFFF)
+val Win98DarkGray = Color(0xFF808080)
+val Win98Black = Color(0xFF000000)
+val Win98Navy = Color(0xFF000080)
+val Win98ActiveBlue = Color(0xFF1084D0)
+val Win98InactiveTitle = Color(0xFF808080)
+val Win98InactiveTitleLight = Color(0xFFB5B5B5)
+val Win98TableAlt = Color(0xFFF3F3F3)
+val Win98TableHeader = Color(0xFFD4D0C8)
+val Win98YellowNote = Color(0xFFFFFFCC)
+val Win98Success = Color(0xFF008000)
+val Win98SuccessBg = Color(0xFFDFF6DD)
+val Win98Danger = Color(0xFFA80000)
+val Win98DangerBg = Color(0xFFFDE7E9)
+val Win98Warning = Color(0xFF8A5A00)
+val Win98WarningBg = Color(0xFFFFF4CE)
+val Win98Info = Color(0xFF004E8C)
+val Win98InfoBg = Color(0xFFDCEEFB)

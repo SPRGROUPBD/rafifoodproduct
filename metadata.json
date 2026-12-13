@@ -1,0 +1,6 @@
+{
+  "name": "RAFI FOOD",
+  "description": "RAFI FOOD - Sales & Distribution Management System with Classic Windows 98 / VB6 retro desktop UI, role-based access control, and Firebase Realtime Database persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
